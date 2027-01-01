@@ -1,6 +1,6 @@
 ---
 name: scopeone
-description: Configure and operate a running ScopeOne microscopy application through its bundled stdio MCP server. Use when an MCP-capable AI agent needs to connect to ScopeOne, inspect microscope state, load Micro-Manager configurations, control preview, exposure, ROI, or stages, manage processing, recording, or mosaics, analyze frames, or work with image layers and annotations. Do not use for ordinary ScopeOne source editing, builds, packaging, or code review unless the task also requires controlling the running application.
+description: Configure and operate a running ScopeOne microscopy application through its bundled stdio MCP server. Use when an MCP-capable AI agent needs to connect to ScopeOne, inspect microscope state, load Micro-Manager configurations, control preview, exposure, ROI, or stages, focus, calibrate the stage, center a target or correct drift, run experiments, recordings, or mosaics, manage processing, image layers and annotations, or get recordings into Python or napari. Do not use for ordinary ScopeOne source editing, builds, packaging, or code review unless the task also requires controlling the running application.
 ---
 
 # ScopeOne
@@ -8,16 +8,6 @@ description: Configure and operate a running ScopeOne microscopy application thr
 Control the running desktop application through `ScopeOneMcpServer`. Treat the
 Local API as the authority and use MCP tools instead of clicking GUI controls or
 calling the Python client.
-
-## Install the shared Skill
-
-Use this same folder for every compatible agent instead of maintaining separate
-Codex and Claude variants:
-
-- Codex: copy or link it to `$CODEX_HOME/skills/scopeone`, or to
-  `~/.codex/skills/scopeone` when `CODEX_HOME` is unset.
-- Claude Code: install or load this folder as a plugin. When prompted, select
-  the `ScopeOneMcpServer` executable installed with ScopeOne.
 
 ## Select the path
 
@@ -53,21 +43,12 @@ Codex and Claude variants:
 
 6. Do not try to modify Codex MCP configuration from the running Codex session
    when its configuration is locked. Tell the user to close Codex, run the
-   prepared command in a terminal, and reopen Codex. If an existing entry uses
-   the wrong path, also provide `codex mcp remove scopeone` before the corrected
-   add command.
+   prepared command in a terminal, start ScopeOne, and reopen Codex. If an
+   existing entry uses the wrong path, also provide `codex mcp remove scopeone`
+   before the corrected add command.
 7. Stop runtime-control work at this boundary. Continue only in the restarted
    session where the ScopeOne MCP tools are actually present. Never claim that
    writing the configuration dynamically adds tools to the current session.
-
-Tell the user the complete setup sequence in one response:
-
-1. Install ScopeOne and locate `ScopeOneMcpServer`.
-2. Install this Skill.
-3. Close Codex.
-4. Run the prepared `codex mcp add` command in a normal terminal.
-5. Start ScopeOne.
-6. Reopen Codex and ask it to use the ScopeOne Skill.
 
 ## Establish state
 
@@ -75,30 +56,35 @@ Tell the user the complete setup sequence in one response:
    user explicitly requests that action.
 2. Call `capabilities` to discover the current operation catalog.
 3. Call `state_snapshot` before changing hardware or acquisition state.
-4. Use the current MCP schemas as the parameter authority. Do not reconstruct
-   requests from memory when a schema is available.
+4. Use the current MCP schemas as the parameter authority, not memory.
 
 ## Execute operations
 
-- Prefer one semantic ScopeOne operation over GUI automation or a sequence of
-  low-level property edits.
 - Read back state after each mutation. Use hardware reads for exposure, ROI,
   properties, and stage positions; use status calls for acquisitions.
-- Poll `experiment_status` or `stage_mosaic_status` for long-running work and
-  stop only at a terminal state or when the user requests cancellation.
-- Use `layer_frame` for raw, processed, static, mosaic, or Gallery image data.
-- Remember that all clients share one frame mapping. Finish reading one exported
-  frame before requesting another.
+- Prefer the functions that Core runs itself (`autofocus`, `auto_exposure`,
+  `calibrate_stage`, `center`, `correct_drift`, `acquire_background`) over your
+  own loop of moves and frames.
+- Follow experiments and mosaics to a terminal state, unless the user requests
+  cancellation.
+- ScopeOne acquires and does not analyze. Data goes one way, from ScopeOne to
+  Python, and no image can be sent back for display.
 - Read [references/tool-routing.md](references/tool-routing.md) for canonical
   operation sequences and troubleshooting.
 
 ## Apply safety boundaries
 
-- Respect every MCP confirmation field. Never set `confirm=true` without the
-  user's explicit approval for that operation.
+- The server asks for no confirmation, so the check is yours: a clear user command
+  approves the operations it names; ask before anything beyond it.
 - Treat configuration changes, camera settings, ROI changes, stage motion,
-  acquisition, cancellation, file writes, and destructive removals as real
-  effects on laboratory state.
+  light on the sample, acquisition, cancellation, file writes, and destructive
+  removals as real effects on laboratory state.
+- The operator sets the access (`observe`, `acquire`, or `configure`), the light
+  budget, the watchdog, and the limits. When one refuses or halts you, stop,
+  report it, and ask the operator. Never work around it through another tool,
+  another client, Python, or an edited or reloaded configuration.
+- Call `halt` when something is going wrong on the microscope. Only the operator
+  can reset it, so use a cancel tool to end a run normally.
 - Never infer a stage destination, recording directory, output name, or
   destructive target when the user has not supplied enough context.
 - Do not expose UI-only actions such as opening dialogs, changing docks, or
